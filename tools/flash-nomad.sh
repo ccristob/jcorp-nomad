@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Build and flash Nomad S3 firmware, with no physical replug.
 #
-#   ./tools/flash-nomad.sh [--usbc] <sketch-dir> [build-dir] [port]
+#   ./tools/flash-nomad.sh [--usbc|--touch147] [--compile-only] <sketch-dir> [build-dir] [port]
 #
-# --usbc builds for the Waveshare ESP32-S3-LCD-1.47B: the 1.47 with the LCD
-# backlight on GPIO 46 instead of 48. That pin is the only firmware-visible
-# difference, so -DBOARD_USB_C=1 switches it. Default is the USB-A image, which
-# most units are.
+# Default: USB-A ESP32-S3-LCD-1.47. --usbc selects LCD-1.47B.
+# --touch147 selects ESP32-S3-Touch-LCD-1.47 (different display and SD pins).
+# --compile-only builds into build-dir without requiring a connected board.
 #
 # esptool's default hard reset drives RTS, and the S3's built-in USB-Serial-JTAG
 # has no real RTS line, so the chip stays in the ROM bootloader printing
@@ -17,10 +16,19 @@
 # usb_persist_restart(RESTART_BOOTLOADER).
 set -euo pipefail
 
-USBC=0
-if [ "${1:-}" = "--usbc" ]; then USBC=1; shift; fi
-
-SKETCH="${1:?usage: flash-nomad.sh [--usbc] <sketch-dir> [build-dir] [port]}"
+BOARD=usba
+COMPILE_ONLY=0
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --usbc|--touch147)
+      [ "$BOARD" = usba ] || { echo "Select only one board" >&2; exit 2; }
+      BOARD="${1#--}";;
+    --compile-only) COMPILE_ONLY=1;;
+    *) echo "Unknown option: $1" >&2; exit 2;;
+  esac
+  shift
+done
+SKETCH="${1:?usage: flash-nomad.sh [--usbc|--touch147] [--compile-only] <sketch-dir> [build-dir] [port]}"
 BUILD="${2:-$SKETCH/build}"
 # The port moves: a watchdog reset re-enumerates the USB-Serial-JTAG device and
 # the kernel hands out the next free minor (ttyACM0 becomes ttyACM1), so a
@@ -35,27 +43,37 @@ find_port() {
   done
   return 1
 }
-PORT="${3:-$(find_port || true)}"
+PORT="${3:-}"
+if [ "$COMPILE_ONLY" = 0 ] && [ -z "$PORT" ]; then PORT="$(find_port || true)"; fi
 
 FQBN="esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
-USBC_FLAG=""
-[ "$USBC" = "1" ] && USBC_FLAG=" -DBOARD_USB_C=1"
+BOARD_FLAG=""
+case "$BOARD" in
+  usbc) BOARD_FLAG=" -DBOARD_USB_C=1";;
+  touch147) BOARD_FLAG=" -DBOARD_TOUCH_147=1";;
+esac
 CLI="${ARDUINO_CLI:-$(command -v arduino-cli || true)}"
 CORE="$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.3"
 ESPTOOL="$HOME/.arduino15/packages/esp32/tools/esptool_py/5.1.0/esptool"
 
 [ -x "$CLI" ] || { echo "arduino-cli not found (put it on PATH or set ARDUINO_CLI=)" >&2; exit 1; }
-[ -x "$ESPTOOL" ] || { echo "esptool not at $ESPTOOL" >&2; exit 1; }
-[ -n "$PORT" ] && [ -c "$PORT" ] || { echo "no Espressif device found (looked for USB 303a:1001 on /dev/ttyACM* and /dev/ttyUSB*)" >&2; exit 1; }
-echo "==> port $PORT"
-
-echo "==> compile ($([ "$USBC" = 1 ] && echo 'USB-C / 1.47B, backlight GPIO 46' || echo 'USB-A / 1.47, backlight GPIO 48'))"
+if [ "$COMPILE_ONLY" = 0 ]; then
+  [ -x "$ESPTOOL" ] || { echo "esptool not at $ESPTOOL" >&2; exit 1; }
+  [ -n "$PORT" ] && [ -c "$PORT" ] || { echo "no Espressif device found (looked for USB 303a:1001 on /dev/ttyACM* and /dev/ttyUSB*)" >&2; exit 1; }
+  echo "==> port $PORT"
+fi
+echo "==> compile ($BOARD)"
 # NOMAD_LIBS=dir: use the libraries in dir ahead of the installed ones
 LIBARG=(); [ -n "${NOMAD_LIBS:-}" ] && LIBARG=(--libraries "$NOMAD_LIBS")
 "$CLI" compile "${LIBARG[@]}" --fqbn "$FQBN" --build-path "$BUILD" \
-  --build-property "compiler.cpp.extra_flags=-DLV_CONF_INCLUDE_SIMPLE -I$SKETCH$USBC_FLAG" \
-  --build-property "compiler.c.extra_flags=-DLV_CONF_INCLUDE_SIMPLE -I$SKETCH$USBC_FLAG" \
+  --build-property "compiler.cpp.extra_flags=-DLV_CONF_INCLUDE_SIMPLE -I$SKETCH$BOARD_FLAG" \
+  --build-property "compiler.c.extra_flags=-DLV_CONF_INCLUDE_SIMPLE -I$SKETCH$BOARD_FLAG" \
   "$SKETCH"
+
+if [ "$COMPILE_ONLY" = 1 ]; then
+  echo "==> build complete: $BUILD"
+  exit 0
+fi
 
 NAME="$(basename "$SKETCH")"
 echo "==> flash $PORT"

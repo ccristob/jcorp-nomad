@@ -1,15 +1,20 @@
 // NomadLed.cpp - see NomadLed.h.
 #include "NomadLed.h"
+#include "NomadBoard.h"
 
 namespace {
-constexpr uint8_t PIN_LED = 38;
 constexpr uint16_t LEG = 64;           // steps from one channel to the next
 constexpr uint8_t SCALE = 3;           // 64 * 3 = 192 at the brightest: bright, not glaring
 uint16_t s_calls = 0, s_step = 0;
 }
 
 void ledSet(uint8_t first, uint8_t second, uint8_t third) {
-  rgbLedWrite(PIN_LED, first, second, third);
+#if BOARD_TOUCH_147
+  // No RGB LED on this board. Never drive GPIO38 except as LCD SCK.
+  (void)first; (void)second; (void)third;
+#else
+  rgbLedWrite(NomadBoard::RGB_LED, first, second, third);
+#endif
 }
 
 void ledRainbowStep(uint16_t every) {

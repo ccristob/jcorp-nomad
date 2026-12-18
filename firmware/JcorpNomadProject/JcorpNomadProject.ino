@@ -1,14 +1,9 @@
 // Jcorp Nomad Backend - exFAT edition
 //<!-- Version 5.1 -->
 //
-// Board variant: set it in NomadScreen.h, NOT here.
-//
-//  USB-A  Waveshare ESP32-S3-LCD-1.47   backlight GPIO 48   BOARD_USB_C 0  (default)
-//  USB-C  Waveshare ESP32-S3-LCD-1.47B  backlight GPIO 46   BOARD_USB_C 1
-//
-// The backlight pin is the only difference between the two. A #define here never reaches
-// NomadScreen.cpp, so a USB-C board would get GPIO 48 and a dark screen. Edit the line
-// in NomadScreen.h or build with -DBOARD_USB_C=1 (tools/flash-nomad.sh --usbc).
+// Board variant: configure in NomadBoard.h or use build flags across all translation units.
+// Default: USB-A 1.47; --usbc: USB-C 1.47B; --touch147: Touch LCD 1.47.
+// See tools/flash-nomad.sh.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_netif.h>
@@ -262,7 +257,7 @@ bool buildBucketIndex(const String &bucketPath, bool force = false);
 String humanSize(size_t bytes);
 extern void usb_setup();
 extern void usb_loop();
-#define BOOT_BUTTON_PIN 0
+constexpr int BOOT_BUTTON_PIN = NomadBoard::BOOT;
 #include <vector>
 #include <algorithm>
 #include <atomic>
@@ -1108,12 +1103,7 @@ void webLogf(const String& type, const char* format, ...) {
 
   webLog(String(buffer), type);
 }
-#define SD_CLK_PIN 14
-#define SD_CMD_PIN 15
-#define SD_D0_PIN 16
-#define SD_D1_PIN 18
-#define SD_D2_PIN 17
-#define SD_D3_PIN 21
+
 const char *INDEX_DIR = "/.system-index";   // on-SD folder for index files
 // Normalize path: ensure leading '/', remove trailing '/'
 String normalizePath(const String &p_in){
@@ -6813,7 +6803,8 @@ Serial.println("Initializing SD Card...");
 
 // Test basic pin setup first
 Serial.println("Setting up MMC pins...");
-if (!SD_MMC.setPins(SD_CLK_PIN, SD_CMD_PIN, SD_D0_PIN, SD_D1_PIN, SD_D2_PIN, SD_D3_PIN)) {
+if (!SD_MMC.setPins(NomadBoard::SD_CLK, NomadBoard::SD_CMD, NomadBoard::SD_D0,
+                   NomadBoard::SD_D1, NomadBoard::SD_D2, NomadBoard::SD_D3)) {
     Serial.println("ERROR: SDMMC Pin configuration failed!");
     sdBootHalt("SD card error");
 }

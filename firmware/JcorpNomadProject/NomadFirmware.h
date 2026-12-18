@@ -47,15 +47,8 @@
 #include "NomadFirmwareKey.h"
 #endif
 
-// which board this firmware drives: an image for another one is refused (a USB-C image
-// on a USB-A board runs fine with a dark screen, which no self-test can see)
-#ifndef NOMAD_BOARD_ID
-#if BOARD_USB_C
-#define NOMAD_BOARD_ID "s3-usbc"
-#else
-#define NOMAD_BOARD_ID "s3-usba"
-#endif
-#endif
+// Use the shared board ID to reject firmware for other boards.
+#include "NomadBoard.h"
 // Test builds only: NOMAD_FW_BENCH=1 pulls from a test machine on the hotspot, and
 // NOMAD_FW_BENCH_FAIL=1/2/3 makes the new image crash, hang, or fail its self-test, to test
 // each rollback path

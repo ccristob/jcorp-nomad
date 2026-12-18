@@ -1,16 +1,10 @@
-// NomadScreen.h - the 1.47" screen on Nomad's board: a 172 x 320 ST7789 panel on SPI, its
+// NomadScreen.h - the 1.47" screen on Nomad's board: a 172 x 320 ST7789 or JD9853 panel on SPI, its
 // backlight, and LVGL drawing to it.
 #pragma once
 #include <Arduino.h>
 #include <lvgl.h>
 
-// Which board. The ESP32-S3-LCD-1.47 (USB-A) drives the backlight from GPIO 48, the 1.47B
-// (USB-C) from GPIO 46, and nothing else differs. Set it here or build with -DBOARD_USB_C=1
-// (tools/flash-nomad.sh --usbc). It has to be in this header: a #define in the sketch never
-// reaches NomadScreen.cpp, and the wrong pin boots fine with a dark screen.
-#ifndef BOARD_USB_C
-#define BOARD_USB_C 0
-#endif
+#include "NomadBoard.h"
 
 constexpr int SCREEN_W = 172;
 constexpr int SCREEN_H = 320;

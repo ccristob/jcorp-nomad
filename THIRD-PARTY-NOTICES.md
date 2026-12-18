@@ -72,3 +72,13 @@ Bundled inside the files above, under their own licences: core-js (MIT) and loca
 | The Bach Aria recordings in `Music/` | [Musopen](https://musopen.org) | Public domain |
 | `Games/Toolkit.png` photo | Jonas Bergsten, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Swiss_army_knife_open_20050612_(cropped).jpg) | Public domain |
 | `Games/Watch Together.png` photo | Sven Scheuermeier ([Unsplash](https://unsplash.com/@sveninho)), [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Vintage_television_(Unsplash).jpg) | CC0 |
+
+### JD9853 panel initialization (Touch LCD 1.47 target)
+
+`firmware/JcorpNomadProject/NomadJD9853.h` adapts the register table from
+[Waveshare ESP32-S3-Touch-LCD-1.47](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.47),
+commit `eaaeaa3aa79828d1a4259a776760083065459817`,
+`examples/esp-idf/01_factory/components/esp_lcd_jd9853/esp_lcd_jd9853.c`.
+Copyright 2022–2023 Espressif Systems (Shanghai) CO LTD and 2026 Waveshare.
+Licensed under Apache-2.0 (see `docs/third-party/Apache-2.0.txt`).
+The table is reformatted for the synchronous Nomad SPI driver.

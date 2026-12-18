@@ -5,7 +5,8 @@
 #include "NomadSD.h"
 #include <esp_heap_caps.h>
 #include "soc/rtc_cntl_reg.h"
-#define BOOT_BUTTON_PIN 0
+#include "NomadBoard.h"
+constexpr int BOOT_BUTTON_PIN = NomadBoard::BOOT;
 
 // TinyUSB soft connect/disconnect (compiled into the prebuilt core lib).
 // Used to re-enumerate once the disk is actually ready, see usb_setup().
@@ -16,15 +17,6 @@ extern "C" {
 
 // USB Mass Storage Class (MSC) object
 USBMSC msc;
-
-// SDMMC pin configuration
-int clk = 14;
-int cmd = 15;
-int d0  = 16;
-int d1  = 18;
-int d2  = 17;
-int d3  = 21;
-bool onebit = false; // using full 4-bit wiring
 
 // true once the host writes a sector this session. on exit it tells us the card
 // changed and needs a rescan (read-only browsing doesnt)
@@ -138,7 +130,8 @@ static void usbExitToMedia() {
 void usb_setup() {
   Serial.println(">>> USB mode: mounting SD & starting MSC");
 
-  NomadSD.setPins(clk, cmd, d0, d1, d2, d3);
+  NomadSD.setPins(NomadBoard::SD_CLK, NomadBoard::SD_CMD, NomadBoard::SD_D0,
+                  NomadBoard::SD_D1, NomadBoard::SD_D2, NomadBoard::SD_D3);
   // raw card init only: MSC shuttles sectors and the host interprets the filesystem, so
   // USB mode works whatever format the card holds, and can never trigger a
   // mount-failure auto-format like SD_MMC could

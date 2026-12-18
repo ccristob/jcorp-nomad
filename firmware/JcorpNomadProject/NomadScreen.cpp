@@ -1,6 +1,9 @@
 // NomadScreen.cpp - see NomadScreen.h.
 #include "NomadScreen.h"
 #include <SPI.h>
+#if BOARD_TOUCH_147
+#include "NomadJD9853.h"
+#endif
 #include <esp_timer.h>
 #include <esp_heap_caps.h>
 
@@ -9,10 +12,12 @@ volatile uint32_t g_lcdFlushes = 0;
 namespace {
 
 // The board's wiring.
-constexpr int PIN_SCK = 40, PIN_MOSI = 45, PIN_CS = 42, PIN_DC = 41, PIN_RST = 39;
-constexpr int PIN_BACKLIGHT = BOARD_USB_C ? 46 : 48;
+constexpr int PIN_SCK = NomadBoard::LCD_SCK, PIN_MOSI = NomadBoard::LCD_MOSI;
+constexpr int PIN_CS = NomadBoard::LCD_CS, PIN_DC = NomadBoard::LCD_DC, PIN_RST = NomadBoard::LCD_RST;
+constexpr int PIN_BACKLIGHT = NomadBoard::LCD_BL;
 
-constexpr uint32_t SPI_HZ = 80000000;
+// Conservative first-bring-up clock for the touch board (vendor uses up to 80 MHz).
+constexpr uint32_t SPI_HZ = BOARD_TOUCH_147 ? 40000000 : 80000000;
 constexpr uint32_t BACKLIGHT_PWM_HZ = 20000;   // 1 kHz shows as moving bands to phone cameras (the QR code)
 constexpr uint8_t BACKLIGHT_PWM_BITS = 10;       // 100 % is fully on (1023)
 constexpr uint16_t COLUMN_OFFSET = 34;           // the 172 px panel sits mid-way across the controller's 240 px
@@ -28,6 +33,7 @@ enum : uint8_t {
 constexpr uint8_t MADCTL_UPRIGHT = 0x00;
 constexpr uint8_t MADCTL_TURNED = 0xC0;          // MY and MX: both scan directions reversed
 
+#if !BOARD_TOUCH_147
 // Sent once after sleep-out: command, parameter count, parameters. The voltages, porch and
 // gamma values are this panel's tuning.
 struct Step { uint8_t cmd, n, data[14]; };
@@ -49,6 +55,8 @@ const Step kPanelSetup[] = {
   { NVGAMCTRL, 14, { 0xF0, 0x07, 0x0A, 0x0D, 0x0B, 0x07, 0x28, 0x33, 0x3E, 0x36, 0x14, 0x14, 0x29, 0x32 } },
   { INVON, 0, {} },                              // an IPS panel: colours are only right inverted
 };
+
+#endif
 
 SPIClass s_spi(FSPI);
 
@@ -84,7 +92,12 @@ void dataBlock(const uint8_t *data, size_t n) {
 
 void send(uint8_t cmd, const uint8_t *data, size_t n) {
   command(cmd);
+#if BOARD_TOUCH_147
+  // JD9853 demo sends a command and its parameter block in separate transactions.
+  if (n) dataBlock(data, n);
+#else
   for (size_t i = 0; i < n; ++i) dataByte(data[i]);
+#endif
 }
 
 void sendRange(uint8_t cmd, uint16_t first, uint16_t last) {
@@ -100,6 +113,29 @@ void panelBegin() {
   ledcWrite(PIN_BACKLIGHT, 1023);                // full: the boot, error and USB screens must be readable
   s_spi.begin(PIN_SCK, -1, PIN_MOSI);
 
+#if BOARD_TOUCH_147
+  // Match the vendor JD9853 ESP-IDF sequence. Keep CS inactive during reset.
+  digitalWrite(PIN_CS, HIGH);
+  digitalWrite(PIN_RST, HIGH);
+  delay(10);
+  digitalWrite(PIN_RST, LOW);
+  delay(10);
+  digitalWrite(PIN_RST, HIGH);
+  delay(10);
+  command(SLPOUT);
+  delay(100);
+  const uint8_t madctl = MADCTL_UPRIGHT;
+  const uint8_t colmod = 0x55;
+  send(MADCTL, &madctl, 1);
+  send(COLMOD, &colmod, 1);
+  for (const JD9853Step &s : kJD9853Setup) {
+    send(s.cmd, s.data, s.n);
+    if (s.delayMs) delay(s.delayMs);
+  }
+  command(INVON);
+  send(MADCTL, &madctl, 1);
+  command(DISPON);
+#else
   // hardware reset, Sleep Out, the set-up, Sleep Out again, display on: the demo's order
   digitalWrite(PIN_CS, LOW);
   delay(50);
@@ -113,6 +149,7 @@ void panelBegin() {
   command(SLPOUT);
   delay(120);
   command(DISPON);
+#endif
 }
 
 // LVGL draws a band of the screen at a time into this buffer. The flush returns only once the
@@ -128,7 +165,22 @@ void flush(lv_disp_drv_t *drv, const lv_area_t *a, lv_color_t *px) {
   sendRange(RASET, a->y1, a->y2);
   const size_t bytes = size_t(a->x2 - a->x1 + 1) * size_t(a->y2 - a->y1 + 1) * sizeof(lv_color_t);
   command(RAMWR);
+#if BOARD_TOUCH_147 && !LV_COLOR_16_SWAP
+  // JD9853 wants RGB565 high byte first; do not change the global LVGL config
+  // or use the ST7789 RAMCTRL register on this controller. Restore LVGL's
+  // buffer after the synchronous transfer so subsequent draws see native pixels.
+  static_assert(sizeof(lv_color_t) == 2, "JD9853 expects RGB565");
+  uint8_t *raw = reinterpret_cast<uint8_t *>(px);
+  for (size_t i = 0; i < bytes; i += 2) {
+    uint8_t low = raw[i]; raw[i] = raw[i + 1]; raw[i + 1] = low;
+  }
+  dataBlock(raw, bytes);
+  for (size_t i = 0; i < bytes; i += 2) {
+    uint8_t high = raw[i]; raw[i] = raw[i + 1]; raw[i + 1] = high;
+  }
+#else
   dataBlock(reinterpret_cast<const uint8_t *>(px), bytes);
+#endif
   g_lcdFlushes = g_lcdFlushes + 1;
   lv_disp_flush_ready(drv);
 }

@@ -109,6 +109,8 @@ I also got to test away from the dorm this time. With less traffic around, Nomad
 
 ## Hardware Compatibility
 
+> **Experimental additional target:** the Waveshare **ESP32-S3-Touch-LCD-1.47** (JD9853, not 1.47B) has a separate firmware build in this port. See [Touch LCD 1.47 bring-up](docs/touch147-port.md). The baseline intentionally does not enable touch or battery monitoring.
+
 Nomad is built specifically for the **Waveshare ESP32-S3 Dev Board (1.47" LCD version)**. Due to the number of low-level tricks used to squeeze this much functionality out of the hardware, it is difficult to get Nomad running on other boards.
 
 If you want to run Nomad on a different board, start with **[Nomad Lite](https://github.com/Jstudner/jcorp-nomad-lite)**. It's the bare-bones version of Nomad for almost any ESP32 with a microSD card or SD module, focused on streaming the basic media types, and it reads the same card as a full Nomad. New boards get added there, see [Adapting it to your board](https://github.com/Jstudner/jcorp-nomad-lite#adapting-it-to-your-board).
